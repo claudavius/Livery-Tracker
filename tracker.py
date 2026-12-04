@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Special-livery tracker: a live web page showing where every aircraft in
+liveries.csv is right now (or where it was last seen).
+
+    python3 tracker.py            # then open http://localhost:8080
+    python3 tracker.py --port 9000
+
+It cycles through every tail in liveries.csv, asking free public ADS-B feeds
+(airplanes.live / adsb.lol) about one tail per second, so a full sweep of
+~230 tails takes about 4 minutes. Last-seen positions are saved in
+tracker_state.json, so planes that are parked still show where they landed.
+No third-party packages needed: Python 3.11+ only.
+"""
+import argparse
+import csv
+import io
+import json
+import math
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STATE_FILE = HERE / "tracker_state.json"
+AIRPORTS_FILE = HERE / "airports.csv"
+AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+UA = {"User-Agent": "livery-tracker/1.0"}
+FEEDS = [
+    "https://api.airplanes.live/v2/reg/{reg}",
+    "https://api.adsb.lol/v2/reg/{reg}",
+]
+REQUEST_GAP = 1.0  # seconds between requests (be polite to the free feeds)
+HOME = (33.6757, -117.8682)  # John Wayne Airport, for "distance from SNA"
+
+lock = threading.Lock()
+state = {}      # reg -> last known info
+airports = []   # (lat, lon, code, name)
+
+
+# ---------- data ----------
+def load_liveries():
+    out = []
+    with open(HERE / "liveries.csv", newline="") as f:
+        rows = (l for l in f if l.strip() and not l.startswith("#"))
+        for row in csv.DictReader(rows):
+            reg = (row.get("registration") or "").strip().upper()
+            if reg:
+                out.append({k: (v or "").strip() for k, v in row.items() if k})
+    return out
+
+
+def load_airports():
+    """Large/medium airports with IATA codes, for 'near LAX' labels."""
+    if not AIRPORTS_FILE.exists():
+        try:
+            print("Downloading airport list (one time)…", flush=True)
+            req = urllib.request.Request(AIRPORTS_URL, headers=UA)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                AIRPORTS_FILE.write_bytes(r.read())
+        except Exception as e:
+            print(f"Airport list unavailable ({e}); locations will show coordinates only.")
+            return []
+    out = []
+    with open(AIRPORTS_FILE, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["type"] in ("large_airport", "medium_airport") and row.get("iata_code"):
+                try:
+                    out.append((float(row["latitude_deg"]), float(row["longitude_deg"]),
+                                row["iata_code"], row["name"]))
+                except ValueError:
+                    pass
+    return out
+
+
+def dist_nm(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = (math.sin((p2 - p1) / 2) ** 2 +
+         math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * 3440.065 * math.asin(math.sqrt(a))
+
+
+def nearest_airport(lat, lon):
+    best = None
+    for alat, alon, code, name in airports:
+        if abs(alat - lat) > 3 or abs(alon - lon) > 4:
+            continue
+        d = dist_nm(lat, lon, alat, alon)
+        if best is None or d < best[0]:
+            best = (d, code, name)
+    return best
+
+
+def query(reg, feed_idx):
+    for i in range(len(FEEDS)):
+        url = FEEDS[(feed_idx + i) % len(FEEDS)].format(reg=reg)
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = json.load(r)
+            return data.get("ac") or []
+        except Exception:
+            continue
+    return None  # all feeds failed
+
+
+def update_from(reg, ac_list):
+    now = time.time()
+    with lock:
+        s = state.setdefault(reg, {})
+        s["checked"] = now
+        ac = next((a for a in ac_list if a.get("lat") is not None), None)
+        if not ac:
+            s["live"] = False
+            return
+        alt = ac.get("alt_baro")
+        on_ground = alt == "ground"
+        lat, lon = ac["lat"], ac["lon"]
+        near = nearest_airport(lat, lon)
+        s.update({
+            "live": True, "seen": now, "lat": lat, "lon": lon,
+            "alt": 0 if on_ground else alt, "ground": on_ground,
+            "gs": ac.get("gs"), "track": ac.get("track"),
+            "flight": (ac.get("flight") or "").strip(), "hex": ac.get("hex"),
+            "near_code": near[1] if near else "", "near_name": near[2] if near else "",
+            "near_nm": round(near[0], 1) if near else None,
+            "from_sna_nm": round(dist_nm(lat, lon, *HOME)),
+        })
+
+
+def save_state():
+    with lock:
+        STATE_FILE.write_text(json.dumps(state))
+
+
+def poller():
+    feed_idx = 0
+    while True:
+        liveries = load_liveries()  # re-read each sweep so edits apply
+        # Planes seen flying recently get re-checked first.
+        with lock:
+            liveries.sort(key=lambda l: -(state.get(l["registration"].upper(), {}).get("seen", 0)))
+        for l in liveries:
+            reg = l["registration"].upper()
+            res = query(reg, feed_idx)
+            feed_idx += 1
+            if res is not None:
+                update_from(reg, res)
+            time.sleep(REQUEST_GAP)
+        save_state()
+
+
+# ---------- web ----------
+def status_json():
+    rows = []
+    with lock:
+        for l in load_liveries():
+            reg = l["registration"].upper()
+            rows.append({**l, "registration": reg, **state.get(reg, {})})
+    return json.dumps({"now": time.time(), "home": HOME, "aircraft": rows})
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/api/status"):
+            body, ctype = status_json().encode(), "application/json"
+        elif self.path in ("/", "/index.html"):
+            body, ctype = (HERE / "tracker.html").read_bytes(), "text/html; charset=utf-8"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def main():
+    global airports, state
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8080)
+    args = ap.parse_args()
+    try:
+        state = json.loads(STATE_FILE.read_text())
+    except Exception:
+        state = {}
+    airports = load_airports()
+    threading.Thread(target=poller, daemon=True).start()
+    print(f"Tracking {len(load_liveries())} special liveries → open http://localhost:{args.port}",
+          flush=True)
+    ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
