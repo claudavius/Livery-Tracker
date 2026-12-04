@@ -2,8 +2,8 @@ name: Update livery positions
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may run it a few minutes late)
-  workflow_dispatch:         # lets you click "Run workflow" by hand
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -22,12 +22,17 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sweep every special-livery tail
-        run: python update_status.py
+        run: |
+          mkdir -p data docs
+          if [ -f state.json ]; then cp state.json data/state.json; fi
+          python update_status.py
+          cp docs/status.json status.json
+          cp data/state.json state.json
       - name: Save results
         run: |
           git config user.name "livery-tracker-bot"
           git config user.email "livery-tracker-bot@users.noreply.github.com"
-          git add docs/status.json data/state.json
+          git add status.json state.json docs/status.json data/state.json
           git commit -m "Update livery positions" || echo "no changes"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push
