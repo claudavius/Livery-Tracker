@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Special Livery Tracker</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --bg:#0f1419; --panel:#161d25; --line:#26313d; --text:#e6edf3; --dim:#8b98a5;
+          --fly:#3fb950; --gnd:#d29922; --old:#8b98a5; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 18px;
+           border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  .stats { display:flex; gap:14px; color:var(--dim); }
+  .stats b { color:var(--text); }
+  .updated { margin-left:auto; color:var(--dim); font-size:12px; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); height:calc(100vh - 57px); }
+  #map { height:100%; border-right:1px solid var(--line); }
+  .side { display:flex; flex-direction:column; min-height:0; }
+  .controls { display:flex; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  input, select { background:var(--panel); color:var(--text); border:1px solid var(--line);
+                  border-radius:6px; padding:6px 9px; font:inherit; }
+  input[type=search] { flex:1; min-width:160px; }
+  .chip { border:1px solid var(--line); background:var(--panel); color:var(--dim);
+          border-radius:999px; padding:5px 11px; cursor:pointer; font:inherit; }
+  .chip.on { color:var(--text); border-color:var(--accent); background:#1f2d3d; }
+  .tablewrap { overflow:auto; flex:1; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:var(--panel); color:var(--dim); font-weight:600;
+       font-size:12px; cursor:pointer; user-select:none; white-space:nowrap; }
+  tr:hover td { background:#1a232d; cursor:pointer; }
+  .reg { font-weight:700; font-family:ui-monospace,Menlo,monospace; }
+  .sub { color:var(--dim); font-size:12px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .s-fly .dot { background:var(--fly); } .s-gnd .dot { background:var(--gnd); }
+  .s-old .dot { background:var(--old); } .s-none .dot { background:transparent; border:1px solid var(--old); }
+  .near { color:var(--accent); font-weight:600; }
+  a { color:var(--accent); }
+  .plane { font-size:20px; text-shadow:0 0 3px #000, 0 0 6px #000; line-height:1; }
+  .leaflet-popup-content { font:13px/1.4 system-ui,sans-serif; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; grid-template-rows:45vh auto; height:auto; }
+                              #map { height:45vh; } .tablewrap { max-height:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>✈️ Special Livery Tracker</h1>
+  <div class="stats">
+    <span><b id="nFly">0</b> flying</span>
+    <span><b id="nGnd">0</b> on ground</span>
+    <span><b id="nNear">0</b> within 50 nm of SNA</span>
+    <span><b id="nAll">0</b> tracked</span>
+  </div>
+  <div class="updated" id="updated">loading…</div>
+</header>
+<main>
+  <div id="map"></div>
+  <div class="side">
+    <div class="controls">
+      <input type="search" id="q" placeholder="Search tail, livery, airline, flight, airport…">
+      <select id="airline"><option value="">All airlines</option></select>
+      <button class="chip on" data-f="all">All</button>
+      <button class="chip" data-f="live">Live now</button>
+      <button class="chip" data-f="today">Seen 24h</button>
+      <button class="chip" data-f="near">Near SNA</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th data-s="registration">Tail</th>
+          <th data-s="livery">Livery</th>
+          <th data-s="status">Where</th>
+          <th data-s="from_sna_nm">From SNA</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<script>
+const hasMap = typeof L !== 'undefined';
+let map = null;
+if (hasMap) {
+  map = L.map('map', { worldCopyJump:true }).setView([33.68, -117.87], 5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18 }).addTo(map);
+  L.circle([33.6757, -117.8682], { radius: 50 * 1852, color:'#58a6ff', weight:1, fill:false, dashArray:'4 6' }).addTo(map);
+} else {
+  document.getElementById('map').innerHTML = '<p style="padding:20px;color:#8b98a5">Map unavailable (no internet access to the map library). The table still works.</p>';
+}
+
+let data = [], filter = 'all', sortKey = 'status', sortDir = 1;
+const markers = {};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function ago(t, now) {
+  const s = now - t;
+  if (s < 90) return 'just now';
+  if (s < 3600) return Math.round(s/60) + ' min ago';
+  if (s < 86400) return Math.round(s/3600) + ' h ago';
+  return Math.round(s/86400) + ' d ago';
+}
+function statusOf(a, now) {
+  if (a.live && !a.ground) return { k:'fly', rank:0 };
+  if (a.live && a.ground) return { k:'gnd', rank:1 };
+  if (a.seen) return { k:'old', rank: 2 + (now - a.seen) / 1e9 };
+  return { k:'none', rank:9 };
+}
+function where(a, now) {
+  const at = a.near_code ? (a.near_nm < 8 ? `at ${a.near_code}` : `${a.near_nm} nm from ${a.near_code}`) : '';
+  if (a.live && !a.ground) {
+    const alt = typeof a.alt === 'number' ? a.alt.toLocaleString() + ' ft' : '';
+    const nearTxt = a.near_code ? (a.near_nm < 8 ? `near ${a.near_code}` : at) : '';
+    return `<b>Flying</b> ${esc(a.flight)}<div class="sub">${[alt, nearTxt].filter(Boolean).map(esc).join(' · ')}</div>`;
+  }
+  if (a.live && a.ground) return `<b>On ground</b> ${esc(at)}<div class="sub">${esc(a.near_name)}</div>`;
+  if (a.seen) return `Last seen ${esc(at) || 'somewhere'}<div class="sub">${ago(a.seen, now)}</div>`;
+  return `<span class="sub">${a.checked ? 'Not seen since tracking started' : 'Checking…'}</span>`;
+}
+function fr24(a) {
+  return a.live && a.flight ? `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`
+                            : `https://www.flightradar24.com/data/aircraft/${encodeURIComponent(a.registration.toLowerCase())}`;
+}
+
+function visible(now) {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const al = document.getElementById('airline').value;
+  return data.filter(a => {
+    if (al && a.airline !== al) return false;
+    if (filter === 'live' && !a.live) return false;
+    if (filter === 'today' && !(a.seen && now - a.seen < 86400)) return false;
+    if (filter === 'near' && !(a.seen && a.from_sna_nm <= 50)) return false;
+    if (q && ![a.registration, a.livery, a.airline, a.flight, a.near_code, a.near_name, a.type]
+              .some(v => String(v || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+function render(now) {
+  const rows = visible(now);
+  rows.sort((x, y) => {
+    let a, b;
+    if (sortKey === 'status') { a = statusOf(x, now).rank; b = statusOf(y, now).rank; }
+    else if (sortKey === 'from_sna_nm') { a = x.from_sna_nm ?? 1e9; b = y.from_sna_nm ?? 1e9; }
+    else { a = String(x[sortKey] || '').toLowerCase(); b = String(y[sortKey] || '').toLowerCase(); }
+    return (a > b ? 1 : a < b ? -1 : 0) * sortDir;
+  });
+  document.getElementById('rows').innerHTML = rows.map(a => {
+    const st = statusOf(a, now).k;
+    const d = a.from_sna_nm != null ? `<span class="${a.from_sna_nm <= 50 ? 'near' : ''}">${a.from_sna_nm.toLocaleString()} nm</span>` : '<span class="sub">—</span>';
+    return `<tr class="s-${st}" data-reg="${esc(a.registration)}">
+      <td><span class="dot"></span><span class="reg">${esc(a.registration)}</span><div class="sub">${esc(a.airline)} · ${esc(a.type)}</div></td>
+      <td>${esc(a.livery)}${/verify/i.test(a.note) ? ' <span class="sub" title="Unconfirmed source">(?)</span>' : ''}</td>
+      <td>${where(a, now)}</td>
+      <td>${d}</td></tr>`;
+  }).join('');
+
+  // map markers
+  if (!hasMap) return finishStats();
+  const shown = new Set(rows.map(a => a.registration));
+  for (const a of data) {
+    const m = markers[a.registration];
+    if (!a.seen || !shown.has(a.registration)) { if (m) { m.remove(); delete markers[a.registration]; } continue; }
+    const st = statusOf(a, now).k;
+    const color = { fly:'#3fb950', gnd:'#d29922', old:'#8b98a5' }[st] || '#8b98a5';
+    const rot = (a.track ?? 0) - 45;  // ✈ glyph points north-east
+    const icon = L.divIcon({ className:'', iconSize:[22,22], iconAnchor:[11,11],
+      html:`<div class="plane" style="color:${color};transform:rotate(${st==='fly'?rot:0}deg)">✈</div>` });
+    const popup = `<b>${esc(a.registration)}</b> — ${esc(a.airline)}<br>${esc(a.livery)}<br>${where(a, now)}
+                   <a href="${fr24(a)}" target="_blank" rel="noopener">Open in Flightradar24 ↗</a>`;
+    if (m) { m.setLatLng([a.lat, a.lon]).setIcon(icon).setPopupContent(popup); }
+    else { markers[a.registration] = L.marker([a.lat, a.lon], { icon }).bindPopup(popup).addTo(map); }
+  }
+
+  finishStats();
+}
+function finishStats() {
+  document.getElementById('nFly').textContent = data.filter(a => a.live && !a.ground).length;
+  document.getElementById('nGnd').textContent = data.filter(a => a.live && a.ground).length;
+  document.getElementById('nNear').textContent = data.filter(a => a.live && a.from_sna_nm <= 50).length;
+  document.getElementById('nAll').textContent = data.length;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('status.json?t=' + Date.now(), { cache:'no-store' });
+    const j = await r.json();
+    data = j.aircraft;
+    const sel = document.getElementById('airline'), cur = sel.value;
+    const airlines = [...new Set(data.map(a => a.airline).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="">All airlines</option>' + airlines.map(x => `<option>${esc(x)}</option>`).join('');
+    sel.value = cur;
+    render(j.now);
+    const mins = Math.round((Date.now()/1000 - j.now)/60);
+    document.getElementById('updated').textContent = 'Positions updated ' + (mins < 1 ? 'just now' : mins + ' min ago') + ' · refreshes every ~10 min';
+    window._now = j.now;
+  } catch (e) {
+    document.getElementById('updated').textContent = 'No data yet — the first update runs within ~10 minutes of setup.';
+  }
+}
+
+document.getElementById('q').addEventListener('input', () => render(window._now));
+document.getElementById('airline').addEventListener('change', () => render(window._now));
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+  b.classList.add('on'); filter = b.dataset.f; render(window._now);
+}));
+document.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+  const k = th.dataset.s; sortDir = (sortKey === k) ? -sortDir : 1; sortKey = k; render(window._now);
+}));
+document.getElementById('rows').addEventListener('click', e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  const m = markers[tr.dataset.reg];
+  if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 8)); m.openPopup(); }
+  else window.open(fr24(data.find(a => a.registration === tr.dataset.reg)), '_blank');
+});
+refresh(); setInterval(refresh, 60000);
+</script>
+</body>
+</html>
