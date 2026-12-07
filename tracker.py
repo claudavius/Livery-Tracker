@@ -5,9 +5,8 @@ liveries.csv is right now (or where it was last seen).
     python3 tracker.py            # then open http://localhost:8080
     python3 tracker.py --port 9000
 
-It cycles through every tail in liveries.csv, asking free public ADS-B feeds
-(airplanes.live / adsb.lol) about one tail per second, so a full sweep of
-~230 tails takes about 4 minutes. Last-seen positions are saved in
+It asks the free adsb.lol feed about every tail in liveries.csv, 40 tails per
+request, so a full sweep takes a few seconds. Last-seen positions are saved in
 tracker_state.json, so planes that are parked still show where they landed.
 No third-party packages needed: Python 3.11+ only.
 """
@@ -19,6 +18,7 @@ import math
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,9 +29,10 @@ AIRPORTS_FILE = HERE / "airports.csv"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 UA = {"User-Agent": "livery-tracker/1.0"}
 FEEDS = [
-    "https://api.airplanes.live/v2/reg/{reg}",
-    "https://api.adsb.lol/v2/reg/{reg}",
+    "https://api.adsb.lol/v2/reg/{reg}",  # airplanes.live's API is now paid-only
 ]
+BATCH_SIZE = 40  # tails per request (adsb.lol accepts a comma-separated list)
+SWEEP_GAP = 60   # seconds between sweeps when running locally
 LIVE_MAX_AGE = 20 * 60  # seconds; older 'live' records are shown as last-seen
 REQUEST_GAP = 1.0  # seconds between requests (be polite to the free feeds)
 HOME = (33.6757, -117.8682)  # John Wayne Airport, for "distance from SNA"
@@ -105,6 +106,36 @@ def query(reg, feed_idx):
         except Exception:
             continue
     return None  # all feeds failed
+
+
+def query_many(regs):
+    """Ask adsb.lol about many tails at once. Returns {reg: [aircraft, ...]} for
+    every tail whose batch answered (empty list = not broadcasting right now).
+    Tails in a batch that failed even after retries are left out."""
+    out = {}
+    for i in range(0, len(regs), BATCH_SIZE):
+        batch = regs[i:i + BATCH_SIZE]
+        url = FEEDS[0].format(reg=",".join(urllib.parse.quote(r, safe="") for r in batch))
+        data = err = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    data = json.load(r)
+                break
+            except Exception as e:
+                err = e
+                time.sleep(5 * (attempt + 1))
+        if data is None:
+            print(f"batch {i // BATCH_SIZE + 1} ({batch[0]}…) failed: {err}")
+            continue
+        found = {}
+        for ac in data.get("ac") or []:
+            found.setdefault((ac.get("r") or "").strip().upper(), []).append(ac)
+        for reg in batch:
+            out[reg] = found.get(reg, [])
+        time.sleep(REQUEST_GAP)
+    return out
 
 
 def update_from(reg, ac_list):
@@ -240,21 +271,13 @@ def save_state():
 
 
 def poller():
-    feed_idx = 0
     while True:
-        liveries = load_liveries()  # re-read each sweep so edits apply
-        # Planes seen flying recently get re-checked first.
-        with lock:
-            liveries.sort(key=lambda l: -(state.get(l["registration"].upper(), {}).get("seen", 0)))
-        for l in liveries:
-            reg = l["registration"].upper()
-            res = query(reg, feed_idx)
-            feed_idx += 1
-            if res is not None:
-                update_from(reg, res)
-            time.sleep(REQUEST_GAP)
+        regs = [l["registration"].upper() for l in load_liveries()]  # re-read so edits apply
+        for reg, res in query_many(regs).items():
+            update_from(reg, res)
         fetch_routes()
         save_state()
+        time.sleep(SWEEP_GAP)
 
 
 # ---------- web ----------
