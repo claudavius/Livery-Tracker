@@ -15,7 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,14 +25,25 @@ jobs:
         run: |
           mkdir -p data docs
           if [ -f state.json ]; then cp state.json data/state.json; fi
-          python update_status.py
-          cp docs/status.json status.json
-          cp data/state.json state.json
+          python -c "import tracker; tracker.REQUEST_GAP = 0.3; import update_status; update_status.main()"
+          mkdir -p /tmp/out
+          cp docs/status.json /tmp/out/status.json
+          cp data/state.json /tmp/out/state.json
       - name: Save results
         run: |
           git config user.name "livery-tracker-bot"
           git config user.email "livery-tracker-bot@users.noreply.github.com"
-          git add status.json state.json docs/status.json data/state.json
-          git commit -m "Update livery positions" || echo "no changes"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push
+          for i in 1 2 3 4 5; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+            mkdir -p data docs
+            cp /tmp/out/status.json docs/status.json
+            cp /tmp/out/status.json status.json
+            cp /tmp/out/state.json data/state.json
+            cp /tmp/out/state.json state.json
+            git add status.json state.json docs/status.json data/state.json
+            git commit -m "Update livery positions" || exit 0
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 5
+          done
+          exit 1
