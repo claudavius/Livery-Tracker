@@ -37,10 +37,11 @@ def main():
             t.update_from(reg, res)
             ok += 1
         time.sleep(t.REQUEST_GAP)
+    t.fetch_routes()
     STATE.write_text(json.dumps(t.state, separators=(",", ":")))
     OUT.write_text(t.status_json())
     print(f"checked {ok} tails, {fail} failed, "
-          f"{sum(1 for s in t.state.values() if s.get('live'))} live")
+          f"{sum(1 for k, s in t.state.items() if not k.startswith('_') and s.get('live'))} live")
     if ok == 0:
         raise SystemExit("every request failed - feeds unreachable?")
 
