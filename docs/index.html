@@ -87,8 +87,8 @@ const hasMap = typeof L !== 'undefined';
 let map = null;
 if (hasMap) {
   map = L.map('map', { worldCopyJump:true }).setView([33.68, -117.87], 5);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18 }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 16 }).addTo(map);
   L.circle([33.6757, -117.8682], { radius: 50 * 1852, color:'#58a6ff', weight:1, fill:false, dashArray:'4 6' }).addTo(map);
 } else {
   document.getElementById('map').innerHTML = '<p style="padding:20px;color:#8b98a5">Map unavailable (no internet access to the map library). The table still works.</p>';
@@ -191,14 +191,22 @@ async function refresh() {
     const r = await fetch('status.json?t=' + Date.now(), { cache:'no-store' });
     const j = await r.json();
     data = j.aircraft;
+    const ageSec = Date.now()/1000 - j.now;
+    const stale = ageSec > 1200;  // older than 20 min: don't claim anything is flying "now"
+    const nowSec = Date.now()/1000;
+    data.forEach(a => { if (a.live && (stale || !a.seen || nowSec - a.seen > 1200)) { a.live = false; a.seen = a.seen || j.now; } });
     const sel = document.getElementById('airline'), cur = sel.value;
     const airlines = [...new Set(data.map(a => a.airline).filter(Boolean))].sort();
     sel.innerHTML = '<option value="">All airlines</option>' + airlines.map(x => `<option>${esc(x)}</option>`).join('');
     sel.value = cur;
-    render(j.now);
+    render(Date.now()/1000);
     const mins = Math.round((Date.now()/1000 - j.now)/60);
-    document.getElementById('updated').textContent = 'Positions updated ' + (mins < 1 ? 'just now' : mins + ' min ago') + ' · refreshes every ~10 min';
-    window._now = j.now;
+    const upd = document.getElementById('updated');
+    const ageTxt = mins < 1 ? 'just now' : mins < 120 ? mins + ' min ago' : Math.round(mins/60) + ' hours ago';
+    upd.textContent = stale ? '⚠ Data is ' + ageTxt.replace(' ago','') + ' old — updates have stalled, positions are last-known only'
+                            : 'Positions updated ' + ageTxt + ' · refreshes every ~10 min';
+    upd.style.color = stale ? '#f0883e' : '';
+    window._now = Date.now()/1000;
   } catch (e) {
     document.getElementById('updated').textContent = 'No data yet — the first update runs within ~10 minutes of setup.';
   }
