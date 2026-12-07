@@ -131,6 +131,27 @@ function where(a, now) {
   if (a.seen) return `Unknown <span class="sub">(last heard ${esc(at) || 'in flight'})</span><div class="sub">${ago(a.seen, now)} · out of receiver range</div>`;
   return `<span class="sub">${a.checked ? 'Not seen since tracking started' : 'Checking…'}</span>`;
 }
+// Latest photo of each tail from Planespotters.net, shown in the map popup so you can check the paint.
+const photos = {};
+function photoHtml(reg) {
+  const p = photos[reg];
+  if (p === undefined) return `<div class="ps" data-reg="${esc(reg)}"><span class="sub">Loading photo…</span></div>`;
+  if (!p) return `<div class="ps"><span class="sub">No photo found</span></div>`;
+  return `<div class="ps"><a href="${esc(p.link)}" target="_blank" rel="noopener"><img src="${esc(p.src)}" alt="${esc(reg)}" style="width:220px;max-width:100%;border-radius:4px;display:block;margin:6px 0 2px"></a><span class="sub">Photo © ${esc(p.by)} / Planespotters.net</span></div>`;
+}
+async function loadPhoto(reg, marker) {
+  if (photos[reg] !== undefined) return;
+  try {
+    const r = await fetch(`https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(reg)}`);
+    const j = await r.json();
+    const ph = (j.photos || [])[0];
+    photos[reg] = ph ? { src: (ph.thumbnail_large || ph.thumbnail).src, link: ph.link, by: ph.photographer } : null;
+  } catch (e) { photos[reg] = null; }
+  const el = marker.getPopup() && marker.getPopup().getElement();
+  const box = el && el.querySelector('.ps');
+  if (box) box.outerHTML = photoHtml(reg);
+  marker.getPopup().update();
+}
 function fr24(a) {
   return a.live && a.flight ? `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`
                             : `https://www.flightradar24.com/data/aircraft/${encodeURIComponent(a.registration.toLowerCase())}`;
@@ -208,11 +229,17 @@ function render(now) {
     const rot = (a.track ?? 0) - 45;  // ✈ glyph points north-east
     const icon = L.divIcon({ className:'', iconSize:[22,22], iconAnchor:[11,11],
       html:`<div class="plane" style="color:${color};transform:rotate(${st==='fly'?rot:0}deg)">✈</div>` });
-    const popup = `<b>${esc(a.registration)}</b> — ${esc(a.airline)}<br>${esc(a.livery)}<br>${where(a, now)}
+    let popup = `<b>${esc(a.registration)}</b> — ${esc(a.airline)}<br>${esc(a.livery)}<br>${where(a, now)}
                    <a href="${fr24(a)}" target="_blank" rel="noopener">Open in Flightradar24 ↗</a><br>
                    <a href="${fa(a.registration)}" target="_blank" rel="noopener">Upcoming flights (FlightAware) ↗</a>`;
+    popup += photoHtml(a.registration);
     if (m) { m.setLatLng([a.lat, a.lon]).setIcon(icon).setPopupContent(popup); }
-    else { markers[a.registration] = L.marker([a.lat, a.lon], { icon }).bindPopup(popup).addTo(map); }
+    else {
+      const mk = L.marker([a.lat, a.lon], { icon }).bindPopup(popup, { minWidth: 230 }).addTo(map);
+      const reg = a.registration;
+      mk.on('popupopen', () => loadPhoto(reg, mk));
+      markers[reg] = mk;
+    }
   }
 
   finishStats();

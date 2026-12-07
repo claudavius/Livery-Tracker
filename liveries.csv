@@ -1,5 +1,6 @@
 registration,airline,livery,type,note
 # Special-livery watchlist (researched Dec 2026). "verify" = only one older/fan source.
+# Dec 7 2026: removed ~55 likely-historical entries (old promos, retired planes, photo-archive leftovers).
 # Liveries move between planes: if you see one on FR24 with a different tail, fix it here.
 # --- Southwest (biggest carrier at SNA) ---
 N1776R,Southwest,Independence One (America 250),B38M,2026 news
@@ -18,7 +19,6 @@ N872CB,Southwest,Canyon Blue retro (Colleen Barrett),B38M,
 N559AS,Alaska,Xaat Kwaani (Salmon People),B738,
 N596AS,Alaska,Disney Tiana's Bayou Adventure,B738,
 N565AS,Alaska,Disney Mickey's Toontown Express,B738,
-N538AS,Alaska,Disney Star Wars,B738,verify (may be replaced)
 N570AS,Alaska,Honoring Those Who Serve (PlaneCaptures shows older Disney Cars Land),B738,verify
 N265AK,Alaska,Honoring Those Who Serve,B739,
 N806AK,Alaska,Honoring Those Who Serve,B38M,
@@ -40,15 +40,9 @@ N578UW,American,US Airways heritage,A321,
 N579UW,American,Allegheny heritage,A321,
 N581UW,American,Piedmont heritage,A321,verify
 N580UW,American,America West heritage,A321,verify
-N744P,American,Piedmont heritage,A319,verify (A319s being phased out)
-N745VJ,American,Allegheny heritage,A319,verify (A319s being phased out)
-N742PS,American,PSA heritage,A319,verify
-N838AW,American,America West heritage,A319,verify
 # --- United ---
 N78285,United,Stars and Stripes (America 250),B738,Jun 2026
 N91007,United,Stars and Stripes (America 250),B78X,Jun 2026
-N14106,United,Her Art Here – California,B752,
-N14102,United,Her Art Here – New York/New Jersey,B752,
 N475UA,United,Friend Ship retro,A320,
 N75435,United,Continental Blue Skyway retro,B739,
 N14219,United,Star Alliance,B738,verify
@@ -65,95 +59,48 @@ N844MH,Delta,SkyTeam,B764,verify (fan site)
 # --- Added from PlaneCaptures 'Eye-catching Special Liveries' (updated Nov 4, 2026) ---
 N8710M,Southwest,Imua One (Hawaii),B38M,PlaneCaptures Nov 2026
 N922WN,Southwest,Tennessee One,B737,PlaneCaptures Nov 2026
-N280WN,Southwest,Missouri One / Penguin One,B737,PlaneCaptures – older photo; verify still painted
-N781WN,Southwest,New Mexico One (older tail; now N8655D?),B737,PlaneCaptures – older photo; verify still painted
 N512AS,Alaska,Spirit of Seattle (Dreamliner colors),B738,PlaneCaptures Nov 2026
-N537AS,Alaska,Disney Pixar Pier,B738,PlaneCaptures Nov 2026
 N560AS,Alaska,Spirit of the Islands,B738,PlaneCaptures Nov 2026
 N569AS,Alaska,Starliner 75 retro,B738,PlaneCaptures Nov 2026
 N932AK,Alaska,West Coast Wonders,B39M,PlaneCaptures Nov 2026
-N318AS,Alaska,Disneyland Resort,B739,PlaneCaptures – older photo; verify still painted
 N492AS,Alaska,Our Commitment (UNCF),B739,PlaneCaptures Nov 2026
-N493AS,Alaska,More to Love (Virgin America merger),B739,PlaneCaptures – older photo; verify still painted
 N735AT,American,Flagship DFW,B77W,PlaneCaptures Nov 2026
-N951AA,American,AstroJet retro (older tail),B738,PlaneCaptures – older photo; verify still painted
-N837AW,American,Arizona Cardinals (US Airways era),A319,PlaneCaptures – older photo; verify still painted
 N411DX,Delta,Team USA,A339,PlaneCaptures Nov 2026
 N198NV,Allegiant,Insomniac / EDC,A320,PlaneCaptures Nov 2026
-N628NK,Spirit,Holiday Sweater,A320,PlaneCaptures Nov 2026
-N662NK,Spirit,Disney Dumbo,A321,PlaneCaptures Nov 2026
 N603FR,Frontier,America's Green Airline titles,A21N,PlaneCaptures Nov 2026
 N809SY,Sun Country,Minnesota Gophers,B738,PlaneCaptures Nov 2026
 N247JX,JSX,This Is How We Fly,E145,PlaneCaptures Nov 2026
 N912JX,JSX,Scottsdale AZ,E145,PlaneCaptures Nov 2026
 N940JX,JSX,Freedom 250,E145,PlaneCaptures Nov 2026
 N561JB,JetBlue,Super Mario,A320,PlaneCaptures Nov 2026
-N595JB,JetBlue,Boston Celtics,A320,PlaneCaptures Nov 2026
 N599JB,JetBlue,Dominican Republic,A320,PlaneCaptures Nov 2026
-N632JB,JetBlue,Boston Bruins,A320,PlaneCaptures Nov 2026
 N643JB,JetBlue,Dunkin',A320,PlaneCaptures Nov 2026
 N706JB,JetBlue,This Peacock Can Fly,A320,PlaneCaptures Nov 2026
 N304JB,JetBlue,Blueprint,E190,PlaneCaptures Nov 2026
-N936CA,National,30 Glorious Years,B744,PlaneCaptures Nov 2026
-N618LG,Discovery,Shark Week blimp,BLMP,PlaneCaptures Nov 2026
 N958SP,Southern Airways Express,Purdue University,C208,PlaneCaptures Nov 2026
-C-GWSV,WestJet,Disney Frozen,B738,PlaneCaptures Nov 2026
-C-GWSZ,WestJet,Disney Magic Plane,B738,PlaneCaptures Nov 2026
 C-FZUH,Air Canada,Trans-Canada Air Lines retro,A319,PlaneCaptures Nov 2026
 C-GNLW,Nolinor,Montreal Alouettes,B732,PlaneCaptures Nov 2026
-XA-VBV,Viva Aerobus,Juan Gabriel,A321,PlaneCaptures Nov 2026
 XA-GQS,Aeromexico,Kukulcan,B39M,PlaneCaptures Nov 2026
 XA-ADL,Aeromexico,Quetzalcoatl,B789,PlaneCaptures Nov 2026
-N284AV,Avianca,100 Years retro,A320,PlaneCaptures Nov 2026
-N567AV,Avianca,TACA retro,A320,PlaneCaptures Nov 2026
 HI1101,Arajet,Los Haitises,B38M,PlaneCaptures Nov 2026
-PR-XMR,Gol,#MeuVooCompensa,B38M,PlaneCaptures Nov 2026
 PR-AIU,Azul,Azul Viagens,A332,PlaneCaptures Nov 2026
 PR-AIV,Azul,Brazil flag,A332,PlaneCaptures Nov 2026
-CC-BGM,LATAM,Harry Potter,B789,PlaneCaptures Nov 2026
 # --- Foreign / international (would be very rare near SNA, kept so nothing is missed) ---
 G-POWM,Titan Airways,FIFA World Cup Trophy Tour,A320,PlaneCaptures Nov 2026
 CS-TSJ,Azores Airlines,Peaceful,A21N,PlaneCaptures Nov 2026
-CS-TQW,Hi Fly,Clean Seas,A332,PlaneCaptures Nov 2026
-HB-JMJ,Swiss,San Francisco,A343,PlaneCaptures Nov 2026
-ZS-SXD,South African,London 2012,A343,PlaneCaptures Nov 2026
-A6-EHJ,Etihad,Abu Dhabi GP,A346,PlaneCaptures Nov 2026
-G-VNAP,Virgin Atlantic,Sleeping Beauty,A346,PlaneCaptures Nov 2026
-A6-EEH,Emirates,Sheikh Mohammed,A388,PlaneCaptures Nov 2026
-A6-EEQ,Emirates,United for Wildlife,A388,PlaneCaptures Nov 2026
-A6-EES,Emirates,Expo Be Part of the Magic,A388,PlaneCaptures Nov 2026
-A6-EET,Emirates,Courier Express,A388,PlaneCaptures Nov 2026
-A6-EEU,Emirates,Destination Dubai,A388,PlaneCaptures Nov 2026
-A6-EEW,Emirates,Expo 2020,A388,PlaneCaptures Nov 2026
-A6-EOD,Emirates,NBA,A388,PlaneCaptures Nov 2026
-A6-EOE,Emirates,Wimbledon,A388,PlaneCaptures Nov 2026
 A6-EUE,Emirates,Skywards 25th,A388,PlaneCaptures Nov 2026
-A6-EUH,Emirates,Grand Slam Tennis,A388,PlaneCaptures Nov 2026
-D-ATUJ,TUIfly,Haribo,B738,PlaneCaptures Nov 2026
-G-BYGC,British Airways,BOAC retro,B744,PlaneCaptures Nov 2026
-G-VLIP,Virgin Atlantic,Star Wars Falcon,B744,PlaneCaptures Nov 2026
 LX-NCL,Cargolux,Retro,B744,PlaneCaptures Nov 2026
 B-LJA,Cathay Cargo,Special,B748,PlaneCaptures Nov 2026
 TF-FIR,Icelandair,Vatnajokull,B752,PlaneCaptures Nov 2026
 TF-FIU,Icelandair,Hekla Aurora,B752,PlaneCaptures Nov 2026
 TF-ISX,Icelandair,Thingvellir,B753,PlaneCaptures Nov 2026
-D-ABUM,Condor,Special,B763,PlaneCaptures Nov 2026
 A7-BAC,Qatar,25 Years retro,B77W,PlaneCaptures Nov 2026
-A7-BED,Qatar,UEFA Champions League,B77W,PlaneCaptures Nov 2026
-B-16703,EVA Air,Hello Kitty,B77W,PlaneCaptures Nov 2026
-HZ-AK28,Saudia,75 Years retro,B77W,PlaneCaptures Nov 2026
-HZ-AK43,Saudia,Formula E,B77W,PlaneCaptures Nov 2026
-JA789A,ANA,BB-8,B77W,PlaneCaptures Nov 2026
-PH-BVA,KLM,Hoge Veluwe / Orange Pride,B77W,PlaneCaptures Nov 2026
-ZK-OKQ,Air New Zealand,All Blacks,B77W,PlaneCaptures Nov 2026
 5Y-KZD,Kenya Airways,Magical Kenya,B788,PlaneCaptures Nov 2026
 JY-BAH,Royal Jordanian,Discover Petra,B788,PlaneCaptures Nov 2026
 4X-EDF,El Al,Retro,B789,PlaneCaptures Nov 2026
-A6-BLV,Etihad,F1 Abu Dhabi,B789,PlaneCaptures Nov 2026
 A9C-FG,Gulf Air,75 Years retro,B789,PlaneCaptures Nov 2026
 SP-LSC,LOT,Proud of Poland,B789,PlaneCaptures Nov 2026
 VH-ZND,Qantas,Yam Dreaming,B789,PlaneCaptures Nov 2026
-VH-ZNJ,Qantas,100th Anniversary,B789,PlaneCaptures Nov 2026
 # --- Added Dec 2026 from Planescope 'New special liveries' + AI summary ---
 N844NN,American,FIFA World Cup 2026,B738,Google AI summary Dec 2026; verify
 N919NN,American,oneworld,B738,Google AI summary Dec 2026; verify
@@ -252,7 +199,6 @@ N527DN,Delta,Centennial 100 Years,A359,2025
 N531DN,Delta,Team USA Milano Cortina 2026,A359,Oct 2025
 N645SY,United Express (SkyWest),Mountain Ascent (ski country),E75L,Sep 2026
 N775JB,JetBlue,Vets in Blue + America 250,A320,verify (one source)
-N494HA,Hawaiian,Moana 2 decals,B712,verify (2024; may be removed)
 N906AV,Avianca,Colombia national team (World Cup),A320,2026
 A7-BEH,Qatar Airways,FIFA World Cup 2026,B77W,2026
 EC-MYX,Iberia,World Cup 2026,A359,2026
