@@ -155,6 +155,62 @@ def log_sna_visit(reg, s, now):
     del visits[:-1000]
 
 
+ROUTE_URL = "https://api.adsb.lol/api/0/routeset"
+
+
+def _ap(a):
+    """Normalise one airport record from the route service."""
+    if not isinstance(a, dict):
+        return {"code": str(a or ""), "name": ""}
+    code = a.get("iata") or a.get("icao") or ""
+    name = a.get("name") or ""
+    loc = a.get("location") or ""
+    if loc and loc not in name:
+        name = f"{name}, {loc}" if name else loc
+    return {"code": code, "name": name}
+
+
+def fetch_routes():
+    """Look up origin/destination for every plane currently flying, in batches.
+    Uses adsb.lol's free route database (crowd-sourced; usually right, not always)."""
+    with lock:
+        live = [(reg, s) for reg, s in state.items()
+                if not reg.startswith("_") and s.get("live") and s.get("flight")]
+    for i in range(0, len(live), 100):
+        batch = live[i:i + 100]
+        body = json.dumps({"planes": [{"callsign": s["flight"], "lat": s["lat"], "lng": s["lon"]}
+                                      for _, s in batch]}).encode()
+        try:
+            req = urllib.request.Request(ROUTE_URL, data=body, method="POST",
+                                         headers={**UA, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                res = json.load(r)
+        except Exception as e:
+            print(f"route lookup failed: {e}")
+            return
+        by_call = {}
+        for x in res if isinstance(res, list) else []:
+            if isinstance(x, dict) and x.get("callsign"):
+                by_call[x["callsign"].strip().upper()] = x
+        with lock:
+            for reg, s in batch:
+                x = by_call.get(s["flight"].upper())
+                if not x:
+                    s.pop("route", None)
+                    continue
+                aps = [_ap(a) for a in (x.get("_airports") or [])]
+                if len(aps) < 2:
+                    codes = (x.get("_airport_codes_iata") or x.get("airport_codes") or "").split("-")
+                    aps = [{"code": c, "name": ""} for c in codes if c]
+                if len(aps) < 2:
+                    s.pop("route", None)
+                    continue
+                s["route"] = {"from": aps[0], "to": aps[-1],
+                              "via": [a["code"] for a in aps[1:-1]],
+                              "plausible": bool(x.get("plausible", True)),
+                              "flight": s["flight"]}
+
+
 def save_state():
     with lock:
         STATE_FILE.write_text(json.dumps(state))
@@ -174,6 +230,7 @@ def poller():
             if res is not None:
                 update_from(reg, res)
             time.sleep(REQUEST_GAP)
+        fetch_routes()
         save_state()
 
 
@@ -188,6 +245,8 @@ def status_json():
             # (If lookups fail, the old record must not keep claiming "Flying".)
             if row.get("live") and time.time() - row.get("seen", 0) > LIVE_MAX_AGE:
                 row["live"] = False
+            if not row.get("live") or (row.get("route") or {}).get("flight") != row.get("flight"):
+                row.pop("route", None)
             rows.append(row)
     return json.dumps({"now": time.time(), "home": HOME, "aircraft": rows,
                        "visits": state.get("_visits", [])[-500:]})
