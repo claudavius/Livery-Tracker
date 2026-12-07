@@ -27,16 +27,11 @@ def main():
         t.state = {}
     t.airports = t.load_airports()
     liveries = t.load_liveries()
-    ok = fail = 0
-    for i, l in enumerate(liveries):
-        reg = l["registration"].upper()
-        res = t.query(reg, i)
-        if res is None:
-            fail += 1
-        else:
-            t.update_from(reg, res)
-            ok += 1
-        time.sleep(t.REQUEST_GAP)
+    regs = [l["registration"].upper() for l in liveries]
+    results = t.query_many(regs)
+    for reg, res in results.items():
+        t.update_from(reg, res)
+    ok, fail = len(results), len(regs) - len(results)
     t.fetch_routes()
     STATE.write_text(json.dumps(t.state, separators=(",", ":")))
     OUT.write_text(t.status_json())
