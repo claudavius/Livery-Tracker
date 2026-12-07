@@ -18,6 +18,7 @@ import json
 import math
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -155,11 +156,11 @@ def log_sna_visit(reg, s, now):
     del visits[:-1000]
 
 
-ROUTE_URL = "https://api.adsb.lol/api/0/routeset"
+ROUTE_URL = "https://vrs-standing-data.adsb.lol/routes/{prefix}/{callsign}.json"
 
 
 def _ap(a):
-    """Normalise one airport record from the route service."""
+    """Normalise one airport record from the route data."""
     if not isinstance(a, dict):
         return {"code": str(a or ""), "name": ""}
     code = a.get("iata") or a.get("icao") or ""
@@ -167,48 +168,70 @@ def _ap(a):
     loc = a.get("location") or ""
     if loc and loc not in name:
         name = f"{name}, {loc}" if name else loc
-    return {"code": code, "name": name}
+    return {"code": code, "name": name, "lat": a.get("lat"), "lon": a.get("lon")}
+
+
+def pick_leg(aps, lat, lon):
+    """A flight number can cover several legs (BWI-MYR-BNA). Pick the leg the
+    plane is actually on: the one it is closest to lying along. Returns
+    (from, to, plausible)."""
+    best = None
+    for a, b in zip(aps, aps[1:]):
+        if None in (a.get("lat"), a.get("lon"), b.get("lat"), b.get("lon")):
+            continue
+        leg = dist_nm(a["lat"], a["lon"], b["lat"], b["lon"])
+        detour = (dist_nm(a["lat"], a["lon"], lat, lon) +
+                  dist_nm(lat, lon, b["lat"], b["lon"]) - leg)
+        if best is None or detour < best[0]:
+            best = (detour, leg, a, b)
+    if best is None:  # no coordinates: fall back to first and last airport
+        return aps[0], aps[-1], False
+    detour, leg, a, b = best
+    return a, b, detour <= max(60, 0.3 * leg)
+
+
+def lookup_route(callsign):
+    cs = callsign.strip().upper()
+    if len(cs) < 3:
+        return None
+    url = ROUTE_URL.format(prefix=cs[:2], callsign=cs)
+    try:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {}  # route database doesn't know this flight
+        raise
 
 
 def fetch_routes():
-    """Look up origin/destination for every plane currently flying, in batches.
+    """Look up origin/destination for every plane currently flying.
     Uses adsb.lol's free route database (crowd-sourced; usually right, not always)."""
     with lock:
         live = [(reg, s) for reg, s in state.items()
                 if not reg.startswith("_") and s.get("live") and s.get("flight")]
-    for i in range(0, len(live), 100):
-        batch = live[i:i + 100]
-        body = json.dumps({"planes": [{"callsign": s["flight"], "lat": s["lat"], "lng": s["lon"]}
-                                      for _, s in batch]}).encode()
+    found = failed = 0
+    for reg, s in live:
         try:
-            req = urllib.request.Request(ROUTE_URL, data=body, method="POST",
-                                         headers={**UA, "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                res = json.load(r)
+            x = lookup_route(s["flight"])
         except Exception as e:
-            print(f"route lookup failed: {e}")
-            return
-        by_call = {}
-        for x in res if isinstance(res, list) else []:
-            if isinstance(x, dict) and x.get("callsign"):
-                by_call[x["callsign"].strip().upper()] = x
+            failed += 1
+            if failed == 1:
+                print(f"route lookup failed for {s['flight']}: {e}")
+            continue
+        aps = [_ap(a) for a in ((x or {}).get("_airports") or [])]
         with lock:
-            for reg, s in batch:
-                x = by_call.get(s["flight"].upper())
-                if not x:
-                    s.pop("route", None)
-                    continue
-                aps = [_ap(a) for a in (x.get("_airports") or [])]
-                if len(aps) < 2:
-                    codes = (x.get("_airport_codes_iata") or x.get("airport_codes") or "").split("-")
-                    aps = [{"code": c, "name": ""} for c in codes if c]
-                if len(aps) < 2:
-                    s.pop("route", None)
-                    continue
-                s["route"] = {"from": aps[0], "to": aps[-1],
-                              "via": [a["code"] for a in aps[1:-1]],
-                              "plausible": bool(x.get("plausible", True)),
-                              "flight": s["flight"]}
+            if len(aps) < 2:
+                s.pop("route", None)
+                continue
+            a, b, ok = pick_leg(aps, s["lat"], s["lon"])
+            strip = lambda ap: {"code": ap["code"], "name": ap["name"]}
+            s["route"] = {"from": strip(a), "to": strip(b), "via": [],
+                          "plausible": ok, "flight": s["flight"]}
+            found += 1
+        time.sleep(0.2)
+    print(f"routes: {found} found for {len(live)} flying planes, {failed} lookups failed")
 
 
 def save_state():
