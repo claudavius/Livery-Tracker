@@ -38,6 +38,7 @@
   .sub { color:var(--dim); font-size:12px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   .s-fly .dot { background:var(--fly); } .s-gnd .dot { background:var(--gnd); }
+  .s-park .dot { background:var(--gnd); }
   .s-old .dot { background:var(--old); } .s-none .dot { background:transparent; border:1px solid var(--old); }
   .near { color:var(--accent); font-weight:600; }
   a { color:var(--accent); }
@@ -52,7 +53,7 @@
   <h1>✈️ Special Livery Tracker</h1>
   <div class="stats">
     <span><b id="nFly">0</b> flying</span>
-    <span><b id="nGnd">0</b> on ground</span>
+    <span><b id="nGnd">0</b> parked / on ground</span>
     <span><b id="nNear">0</b> within 50 nm of SNA</span>
     <span><b id="nAll">0</b> tracked</span>
   </div>
@@ -105,9 +106,15 @@ function ago(t, now) {
   if (s < 86400) return Math.round(s/3600) + ' h ago';
   return Math.round(s/86400) + ' d ago';
 }
+// Transponders usually go silent once a plane parks, so a plane whose last signal
+// was on the ground (or very low) right at an airport is treated as parked there.
+function isParked(a) {
+  return a.near_nm != null && a.near_nm < 8 && (a.ground || (typeof a.alt === 'number' && a.alt < 4000));
+}
 function statusOf(a, now) {
   if (a.live && !a.ground) return { k:'fly', rank:0 };
   if (a.live && a.ground) return { k:'gnd', rank:1 };
+  if (a.seen && isParked(a)) return { k:'park', rank: 1.5 + (now - a.seen) / 1e9 };
   if (a.seen) return { k:'old', rank: 2 + (now - a.seen) / 1e9 };
   return { k:'none', rank:9 };
 }
@@ -119,7 +126,8 @@ function where(a, now) {
     return `<b>Flying</b> ${esc(a.flight)}<div class="sub">${[alt, nearTxt].filter(Boolean).map(esc).join(' · ')}</div>`;
   }
   if (a.live && a.ground) return `<b>On ground</b> ${esc(at)}<div class="sub">${esc(a.near_name)}</div>`;
-  if (a.seen) return `Last seen ${esc(at) || 'somewhere'}<div class="sub">${ago(a.seen, now)}</div>`;
+  if (a.seen && isParked(a)) return `<b>Parked</b> at ${esc(a.near_code)}<div class="sub">${esc(a.near_name)} · last signal ${ago(a.seen, now)}</div>`;
+  if (a.seen) return `Unknown <span class="sub">(last heard ${esc(at) || 'in flight'})</span><div class="sub">${ago(a.seen, now)} · out of receiver range</div>`;
   return `<span class="sub">${a.checked ? 'Not seen since tracking started' : 'Checking…'}</span>`;
 }
 function fr24(a) {
@@ -165,9 +173,9 @@ function render(now) {
   const shown = new Set(rows.map(a => a.registration));
   for (const a of data) {
     const m = markers[a.registration];
-    if (!a.seen || !shown.has(a.registration)) { if (m) { m.remove(); delete markers[a.registration]; } continue; }
     const st = statusOf(a, now).k;
-    const color = { fly:'#3fb950', gnd:'#d29922', old:'#8b98a5' }[st] || '#8b98a5';
+    if (!a.seen || st === 'old' || !shown.has(a.registration)) { if (m) { m.remove(); delete markers[a.registration]; } continue; }
+    const color = { fly:'#3fb950', gnd:'#d29922', park:'#d29922', old:'#8b98a5' }[st] || '#8b98a5';
     const rot = (a.track ?? 0) - 45;  // ✈ glyph points north-east
     const icon = L.divIcon({ className:'', iconSize:[22,22], iconAnchor:[11,11],
       html:`<div class="plane" style="color:${color};transform:rotate(${st==='fly'?rot:0}deg)">✈</div>` });
@@ -181,7 +189,7 @@ function render(now) {
 }
 function finishStats() {
   document.getElementById('nFly').textContent = data.filter(a => a.live && !a.ground).length;
-  document.getElementById('nGnd').textContent = data.filter(a => a.live && a.ground).length;
+  document.getElementById('nGnd').textContent = data.filter(a => (a.live && a.ground) || (!a.live && a.seen && isParked(a))).length;
   document.getElementById('nNear').textContent = data.filter(a => a.live && a.from_sna_nm <= 50).length;
   document.getElementById('nAll').textContent = data.length;
 }
@@ -191,14 +199,22 @@ async function refresh() {
     const r = await fetch('status.json?t=' + Date.now(), { cache:'no-store' });
     const j = await r.json();
     data = j.aircraft;
+    const ageSec = Date.now()/1000 - j.now;
+    const stale = ageSec > 1200;  // older than 20 min: don't claim anything is flying "now"
+    const nowSec = Date.now()/1000;
+    data.forEach(a => { if (a.live && (stale || !a.seen || nowSec - a.seen > 1200)) { a.live = false; a.seen = a.seen || j.now; } });
     const sel = document.getElementById('airline'), cur = sel.value;
     const airlines = [...new Set(data.map(a => a.airline).filter(Boolean))].sort();
     sel.innerHTML = '<option value="">All airlines</option>' + airlines.map(x => `<option>${esc(x)}</option>`).join('');
     sel.value = cur;
-    render(j.now);
+    render(Date.now()/1000);
     const mins = Math.round((Date.now()/1000 - j.now)/60);
-    document.getElementById('updated').textContent = 'Positions updated ' + (mins < 1 ? 'just now' : mins + ' min ago') + ' · refreshes every ~10 min';
-    window._now = j.now;
+    const upd = document.getElementById('updated');
+    const ageTxt = mins < 1 ? 'just now' : mins < 120 ? mins + ' min ago' : Math.round(mins/60) + ' hours ago';
+    upd.textContent = stale ? '⚠ Data is ' + ageTxt.replace(' ago','') + ' old — updates have stalled, positions are last-known only'
+                            : 'Positions updated ' + ageTxt + ' · refreshes every ~10 min';
+    upd.style.color = stale ? '#f0883e' : '';
+    window._now = Date.now()/1000;
   } catch (e) {
     document.getElementById('updated').textContent = 'No data yet — the first update runs within ~10 minutes of setup.';
   }
