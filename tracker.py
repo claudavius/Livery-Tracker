@@ -130,6 +130,29 @@ def update_from(reg, ac_list):
             "near_nm": round(near[0], 1) if near else None,
             "from_sna_nm": round(dist_nm(lat, lon, *HOME)),
         })
+        log_sna_visit(reg, s, now)
+
+
+VISIT_RADIUS_NM = 12      # "at SNA": within this distance of the airport...
+VISIT_MAX_ALT = 8000      # ...and on the ground or below this altitude (arriving/departing)
+VISIT_MERGE_SEC = 3 * 3600
+
+
+def log_sna_visit(reg, s, now):
+    """Remember special liveries seen at/low over SNA (kept in state['_visits'])."""
+    d = dist_nm(s["lat"], s["lon"], *HOME)
+    if d > VISIT_RADIUS_NM or (not s["ground"] and (s["alt"] or 0) > VISIT_MAX_ALT):
+        return
+    visits = state.setdefault("_visits", [])
+    entry = {"reg": reg, "t": now, "flight": s.get("flight", ""),
+             "alt": s["alt"], "ground": s["ground"], "nm": round(d, 1)}
+    # Same plane again within 3 h = same visit: keep the first time, update the details.
+    for v in reversed(visits[-50:]):
+        if v["reg"] == reg and now - v.get("last", v["t"]) < VISIT_MERGE_SEC:
+            v.update({"last": now, "flight": v["flight"] or entry["flight"]})
+            return
+    visits.append(entry)
+    del visits[:-1000]
 
 
 def save_state():
@@ -166,7 +189,8 @@ def status_json():
             if row.get("live") and time.time() - row.get("seen", 0) > LIVE_MAX_AGE:
                 row["live"] = False
             rows.append(row)
-    return json.dumps({"now": time.time(), "home": HOME, "aircraft": rows})
+    return json.dumps({"now": time.time(), "home": HOME, "aircraft": rows,
+                       "visits": state.get("_visits", [])[-500:]})
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -38,7 +38,6 @@
   .sub { color:var(--dim); font-size:12px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   .s-fly .dot { background:var(--fly); } .s-gnd .dot { background:var(--gnd); }
-  .s-park .dot { background:var(--gnd); }
   .s-old .dot { background:var(--old); } .s-none .dot { background:transparent; border:1px solid var(--old); }
   .near { color:var(--accent); font-weight:600; }
   a { color:var(--accent); }
@@ -53,7 +52,7 @@
   <h1>✈️ Special Livery Tracker</h1>
   <div class="stats">
     <span><b id="nFly">0</b> flying</span>
-    <span><b id="nGnd">0</b> parked / on ground</span>
+    <span><b id="nGnd">0</b> on ground</span>
     <span><b id="nNear">0</b> within 50 nm of SNA</span>
     <span><b id="nAll">0</b> tracked</span>
   </div>
@@ -69,10 +68,11 @@
       <button class="chip" data-f="live">Live now</button>
       <button class="chip" data-f="today">Seen 24h</button>
       <button class="chip" data-f="near">Near SNA</button>
+      <button class="chip" data-f="log">SNA log</button>
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr>
+        <thead id="head"><tr>
           <th data-s="registration">Tail</th>
           <th data-s="livery">Livery</th>
           <th data-s="status">Where</th>
@@ -95,7 +95,7 @@ if (hasMap) {
   document.getElementById('map').innerHTML = '<p style="padding:20px;color:#8b98a5">Map unavailable (no internet access to the map library). The table still works.</p>';
 }
 
-let data = [], filter = 'all', sortKey = 'status', sortDir = 1;
+let data = [], visits = [], filter = 'all', sortKey = 'status', sortDir = 1;
 const markers = {};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -106,15 +106,9 @@ function ago(t, now) {
   if (s < 86400) return Math.round(s/3600) + ' h ago';
   return Math.round(s/86400) + ' d ago';
 }
-// Transponders usually go silent once a plane parks, so a plane whose last signal
-// was on the ground (or very low) right at an airport is treated as parked there.
-function isParked(a) {
-  return a.near_nm != null && a.near_nm < 8 && (a.ground || (typeof a.alt === 'number' && a.alt < 4000));
-}
 function statusOf(a, now) {
   if (a.live && !a.ground) return { k:'fly', rank:0 };
   if (a.live && a.ground) return { k:'gnd', rank:1 };
-  if (a.seen && isParked(a)) return { k:'park', rank: 1.5 + (now - a.seen) / 1e9 };
   if (a.seen) return { k:'old', rank: 2 + (now - a.seen) / 1e9 };
   return { k:'none', rank:9 };
 }
@@ -126,13 +120,38 @@ function where(a, now) {
     return `<b>Flying</b> ${esc(a.flight)}<div class="sub">${[alt, nearTxt].filter(Boolean).map(esc).join(' · ')}</div>`;
   }
   if (a.live && a.ground) return `<b>On ground</b> ${esc(at)}<div class="sub">${esc(a.near_name)}</div>`;
-  if (a.seen && isParked(a)) return `<b>Parked</b> at ${esc(a.near_code)}<div class="sub">${esc(a.near_name)} · last signal ${ago(a.seen, now)}</div>`;
-  if (a.seen) return `Unknown <span class="sub">(last heard ${esc(at) || 'in flight'})</span><div class="sub">${ago(a.seen, now)} · out of receiver range</div>`;
+  if (a.seen) return `Last seen ${esc(at) || 'somewhere'}<div class="sub">${ago(a.seen, now)}</div>`;
   return `<span class="sub">${a.checked ? 'Not seen since tracking started' : 'Checking…'}</span>`;
 }
 function fr24(a) {
   return a.live && a.flight ? `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`
                             : `https://www.flightradar24.com/data/aircraft/${encodeURIComponent(a.registration.toLowerCase())}`;
+}
+
+function fa(reg) { return `https://www.flightaware.com/live/flight/${encodeURIComponent(reg)}`; }
+const HEAD_MAIN = document.getElementById('head').innerHTML;
+function renderLog(now) {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const al = document.getElementById('airline').value;
+  const byReg = Object.fromEntries(data.map(a => [a.registration, a]));
+  const counts = {};
+  visits.forEach(v => counts[v.reg] = (counts[v.reg] || 0) + 1);
+  const rows = visits.slice().reverse().filter(v => {
+    const a = byReg[v.reg] || {};
+    if (al && a.airline !== al) return false;
+    return !q || [v.reg, v.flight, a.livery, a.airline].some(x => String(x || '').toLowerCase().includes(q));
+  });
+  document.getElementById('head').innerHTML = '<tr><th>When</th><th>Tail</th><th>Livery</th><th>At SNA</th></tr>';
+  document.getElementById('rows').innerHTML = rows.length ? rows.map(v => {
+    const a = byReg[v.reg] || {};
+    const d = new Date(v.t * 1000);
+    const when = d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}) + ' ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+    const how = v.ground ? 'On the ground' : `Low pass, ${Number(v.alt || 0).toLocaleString()} ft`;
+    return `<tr data-reg="${esc(v.reg)}"><td>${esc(when)}<div class="sub">${ago(v.t, now)}</div></td>
+      <td><span class="reg">${esc(v.reg)}</span><div class="sub">${esc(a.airline)} · ${counts[v.reg]} visit${counts[v.reg] > 1 ? 's' : ''} logged</div></td>
+      <td>${esc(a.livery)}</td>
+      <td>${esc(how)}<div class="sub">${esc(v.flight || '')} · <a href="${fa(v.reg)}" target="_blank" rel="noopener">upcoming flights ↗</a></div></td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="sub">No special liveries logged at SNA yet. Visits are recorded automatically as they happen.</td></tr>';
 }
 
 function visible(now) {
@@ -150,6 +169,8 @@ function visible(now) {
 }
 
 function render(now) {
+  if (filter === 'log') { renderLog(now); return finishStats(); }
+  document.getElementById('head').innerHTML = HEAD_MAIN;
   const rows = visible(now);
   rows.sort((x, y) => {
     let a, b;
@@ -173,14 +194,15 @@ function render(now) {
   const shown = new Set(rows.map(a => a.registration));
   for (const a of data) {
     const m = markers[a.registration];
+    if (!a.seen || !shown.has(a.registration)) { if (m) { m.remove(); delete markers[a.registration]; } continue; }
     const st = statusOf(a, now).k;
-    if (!a.seen || st === 'old' || !shown.has(a.registration)) { if (m) { m.remove(); delete markers[a.registration]; } continue; }
-    const color = { fly:'#3fb950', gnd:'#d29922', park:'#d29922', old:'#8b98a5' }[st] || '#8b98a5';
+    const color = { fly:'#3fb950', gnd:'#d29922', old:'#8b98a5' }[st] || '#8b98a5';
     const rot = (a.track ?? 0) - 45;  // ✈ glyph points north-east
     const icon = L.divIcon({ className:'', iconSize:[22,22], iconAnchor:[11,11],
       html:`<div class="plane" style="color:${color};transform:rotate(${st==='fly'?rot:0}deg)">✈</div>` });
     const popup = `<b>${esc(a.registration)}</b> — ${esc(a.airline)}<br>${esc(a.livery)}<br>${where(a, now)}
-                   <a href="${fr24(a)}" target="_blank" rel="noopener">Open in Flightradar24 ↗</a>`;
+                   <a href="${fr24(a)}" target="_blank" rel="noopener">Open in Flightradar24 ↗</a><br>
+                   <a href="${fa(a.registration)}" target="_blank" rel="noopener">Upcoming flights (FlightAware) ↗</a>`;
     if (m) { m.setLatLng([a.lat, a.lon]).setIcon(icon).setPopupContent(popup); }
     else { markers[a.registration] = L.marker([a.lat, a.lon], { icon }).bindPopup(popup).addTo(map); }
   }
@@ -189,7 +211,7 @@ function render(now) {
 }
 function finishStats() {
   document.getElementById('nFly').textContent = data.filter(a => a.live && !a.ground).length;
-  document.getElementById('nGnd').textContent = data.filter(a => (a.live && a.ground) || (!a.live && a.seen && isParked(a))).length;
+  document.getElementById('nGnd').textContent = data.filter(a => a.live && a.ground).length;
   document.getElementById('nNear').textContent = data.filter(a => a.live && a.from_sna_nm <= 50).length;
   document.getElementById('nAll').textContent = data.length;
 }
@@ -199,6 +221,7 @@ async function refresh() {
     const r = await fetch('status.json?t=' + Date.now(), { cache:'no-store' });
     const j = await r.json();
     data = j.aircraft;
+    visits = j.visits || [];
     const ageSec = Date.now()/1000 - j.now;
     const stale = ageSec > 1200;  // older than 20 min: don't claim anything is flying "now"
     const nowSec = Date.now()/1000;
@@ -226,9 +249,10 @@ document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () =
   document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
   b.classList.add('on'); filter = b.dataset.f; render(window._now);
 }));
-document.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+document.getElementById('head').addEventListener('click', e => {
+  const th = e.target.closest('th'); if (!th || !th.dataset.s) return;
   const k = th.dataset.s; sortDir = (sortKey === k) ? -sortDir : 1; sortKey = k; render(window._now);
-}));
+});
 document.getElementById('rows').addEventListener('click', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
   const m = markers[tr.dataset.reg];
