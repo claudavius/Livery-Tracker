@@ -31,6 +31,7 @@ FEEDS = [
     "https://api.airplanes.live/v2/reg/{reg}",
     "https://api.adsb.lol/v2/reg/{reg}",
 ]
+LIVE_MAX_AGE = 20 * 60  # seconds; older 'live' records are shown as last-seen
 REQUEST_GAP = 1.0  # seconds between requests (be polite to the free feeds)
 HOME = (33.6757, -117.8682)  # John Wayne Airport, for "distance from SNA"
 
@@ -110,7 +111,9 @@ def update_from(reg, ac_list):
     with lock:
         s = state.setdefault(reg, {})
         s["checked"] = now
-        ac = next((a for a in ac_list if a.get("lat") is not None), None)
+        # Ignore positions the feed itself says are stale (seen_pos = seconds since last position).
+        ac = next((a for a in ac_list
+                   if a.get("lat") is not None and (a.get("seen_pos") or 0) <= 120), None)
         if not ac:
             s["live"] = False
             return
@@ -157,7 +160,12 @@ def status_json():
     with lock:
         for l in load_liveries():
             reg = l["registration"].upper()
-            rows.append({**l, "registration": reg, **state.get(reg, {})})
+            row = {**l, "registration": reg, **state.get(reg, {})}
+            # A "live" record is only trusted if it was actually seen recently.
+            # (If lookups fail, the old record must not keep claiming "Flying".)
+            if row.get("live") and time.time() - row.get("seen", 0) > LIVE_MAX_AGE:
+                row["live"] = False
+            rows.append(row)
     return json.dumps({"now": time.time(), "home": HOME, "aircraft": rows})
 
 
