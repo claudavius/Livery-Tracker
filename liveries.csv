@@ -13,6 +13,7 @@ N945WN,Southwest,Florida One,B737,verify
 N8619F,Southwest,Illinois One,B738,verify
 N8655D,Southwest,New Mexico One,B738,verify (older tail N781WN)
 N8977G,Southwest,Louisiana One,B38M,Oct 2025
+N872CB,Southwest,Canyon Blue retro (Colleen Barrett),B38M,
 # --- Alaska / Horizon ---
 N559AS,Alaska,Xaat Kwaani (Salmon People),B738,
 N596AS,Alaska,Disney Tiana's Bayou Adventure,B738,
@@ -20,9 +21,11 @@ N565AS,Alaska,Disney Mickey's Toontown Express,B738,
 N538AS,Alaska,Disney Star Wars,B738,verify (may be replaced)
 N570AS,Alaska,Honoring Those Who Serve (PlaneCaptures shows older Disney Cars Land),B738,verify
 N265AK,Alaska,Honoring Those Who Serve,B739,
-N806AK,Alaska,Honoring Those Who Serve,B39M,verify
+N806AK,Alaska,Honoring Those Who Serve,B38M,
 N985AK,Alaska,FIFA World Cup 2026,B39M,
 N915AK,Alaska,Seattle Kraken,B39M,verify (older)
+N659QX,Alaska (Horizon),Toy Story 5 - To 45 and Beyond,E75L,Jun 2026
+N651QX,Alaska (Horizon),Honoring Those Who Serve,E75L,
 # --- Hawaiian (Alaska group) ---
 N227HA,Hawaiian,Moana (live-action),A21N,Jun 2026
 N381HA,Hawaiian,Moana (live-action),A332,Jul 2026
@@ -242,3 +245,20 @@ RA-73305,Pobeda,Maheev,B738,Planescope Dec 2026
 HZ-ARF,Saudia,Welcome to Arabia,B789,Planescope Dec 2026
 JA07RK,Japan Transocean,Yui Jinbei,B738,Planescope Dec 2026
 RA-73304,Pobeda,Maheev,B738,Planescope Dec 2026
+# --- Added Dec 7 2026 from 2025-26 livery research ---
+N840NN,American,Centennial 100 Years (also America 250 marks),B738,Jan 2026
+N341MB,American Eagle (Envoy),America 250,E75L,Apr 2026
+N589DT,Delta,Centennial 100 Years,A21N,Mar 2025
+N527DN,Delta,Centennial 100 Years,A359,2025
+N531DN,Delta,Team USA Milano Cortina 2026,A359,Oct 2025
+N645SY,United Express (SkyWest),Mountain Ascent (ski country),E75L,Sep 2026
+N775JB,JetBlue,Vets in Blue + America 250,A320,verify (one source)
+N494HA,Hawaiian,Moana 2 decals,B712,verify (2024; may be removed)
+N906AV,Avianca,Colombia national team (World Cup),A320,2026
+A7-BEH,Qatar Airways,FIFA World Cup 2026,B77W,2026
+EC-MYX,Iberia,World Cup 2026,A359,2026
+7T-VLB,Air Algerie,World Cup 2026,A332,2026
+D4-CCJ,Cabo Verde Airlines,World Cup 2026,B38M,2026
+PJ-DVD,Divi Divi Air,Curacao World Cup,DHC6,2026
+JA17FJ,Fuji Dream,Black Red,E75L,Nov 2026
+HZ-RXFA,Riyadh Air,Pearl livery (first A321neo),A21N,Nov 2026
