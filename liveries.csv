@@ -1,6 +1,7 @@
 registration,airline,livery,type,note
 # Special-livery watchlist (researched Dec 2026). "verify" = only one older/fan source.
 # Dec 7 2026: removed ~55 likely-historical entries (old promos, retired planes, photo-archive leftovers).
+# Dec 7 2026: removed N569AS, N922WN, N512AS (photos show standard paint).
 # Liveries move between planes: if you see one on FR24 with a different tail, fix it here.
 # --- Southwest (biggest carrier at SNA) ---
 N1776R,Southwest,Independence One (America 250),B38M,2026 news
@@ -58,10 +59,7 @@ N705TW,Delta,SkyTeam,B752,verify (fan site)
 N844MH,Delta,SkyTeam,B764,verify (fan site)
 # --- Added from PlaneCaptures 'Eye-catching Special Liveries' (updated Nov 4, 2026) ---
 N8710M,Southwest,Imua One (Hawaii),B38M,PlaneCaptures Nov 2026
-N922WN,Southwest,Tennessee One,B737,PlaneCaptures Nov 2026
-N512AS,Alaska,Spirit of Seattle (Dreamliner colors),B738,PlaneCaptures Nov 2026
 N560AS,Alaska,Spirit of the Islands,B738,PlaneCaptures Nov 2026
-N569AS,Alaska,Starliner 75 retro,B738,PlaneCaptures Nov 2026
 N932AK,Alaska,West Coast Wonders,B39M,PlaneCaptures Nov 2026
 N492AS,Alaska,Our Commitment (UNCF),B739,PlaneCaptures Nov 2026
 N735AT,American,Flagship DFW,B77W,PlaneCaptures Nov 2026
