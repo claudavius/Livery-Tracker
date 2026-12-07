@@ -147,10 +147,10 @@ async function loadPhoto(reg, marker) {
     const ph = (j.photos || [])[0];
     photos[reg] = ph ? { src: (ph.thumbnail_large || ph.thumbnail).src, link: ph.link, by: ph.photographer } : null;
   } catch (e) { photos[reg] = null; }
-  const el = marker.getPopup() && marker.getPopup().getElement();
-  const box = el && el.querySelector('.ps');
-  if (box) box.outerHTML = photoHtml(reg);
-  marker.getPopup().update();
+  const pop = marker.getPopup();
+  const html = String(pop.getContent() || '');
+  const i = html.indexOf('<div class="ps"');
+  if (i >= 0) pop.setContent(html.slice(0, i) + photoHtml(reg));
 }
 function fr24(a) {
   return a.live && a.flight ? `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`
